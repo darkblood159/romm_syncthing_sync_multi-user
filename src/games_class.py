@@ -12,6 +12,7 @@ from .config import get_config
 from .cores import core_of
 
 if TYPE_CHECKING:
+    from .romm_api_func import RommUser
     from src.romm_api_func import RommSaves, RommStates
     from src.two_way_sync import TwoWaySync
 
@@ -160,11 +161,11 @@ class Game:
         self.romm_files = romm_row.get('files', [])
         self.is_matched = True
 
-    def fetch_romm_saves(self):
+    def fetch_romm_saves(self, user: 'RommUser | None' = None):
         """Fetches all saves associated with this game from RomM API and populates the Game instance.
         Returns the serialized response for debugging/scripting, but this will be ignored by main()
         """
-        response: list[dict] = get_config().ROMM_CREDENTIALS.saves.get(self.romm_id, self.romm_platform_id)
+        response: list[dict] = (user or get_config().ROMM_CREDENTIALS).saves.get(self.romm_id, self.romm_platform_id)
         self.set_romm_saves(response)
         logger.debug(f"Fetched {len(self.romm_save_files)} RomM save(s) for {self.name}.")
         return response
@@ -179,11 +180,11 @@ class Game:
                                          content_hash=s.get('content_hash'),
                                          size=s.get('file_size_bytes')) for s in rows]
 
-    def fetch_romm_states(self):
+    def fetch_romm_states(self, user: 'RommUser | None' = None):
         """Fetches all states associated with this game from RomM API and populates the Game instance.
         Returns the serialized response for debugging/scripting, but this will be ignored by main()
         """
-        response: list[dict] = get_config().ROMM_CREDENTIALS.states.get(self.romm_id, self.romm_platform_id)
+        response: list[dict] = (user or get_config().ROMM_CREDENTIALS).states.get(self.romm_id, self.romm_platform_id)
         self.set_romm_states(response)
         logger.debug(f"Fetched {len(self.romm_state_files)} RomM state(s) for {self.name}.")
         return response
@@ -285,7 +286,7 @@ class Game:
         Expects an EXACT match in .srm name here because it assumes the actual ROM
         is the same ROM as the one in the RomM library"""
         # check if the local save file is already in RomM
-        api_ops = get_config().ROMM_CREDENTIALS.saves
+        api_ops = (engine.user if engine else get_config().ROMM_CREDENTIALS).saves
         for lsv in self.local_save_files:
             if lsv.path in self.snapshot_paths:
                 continue
@@ -295,7 +296,7 @@ class Game:
         """Updates/Adds local state files for the game to its romm counterpart.
         Expects an EXACT match in .state<x> or .state.auto name here because it assumes the actual ROM is the same ROM as the one in the RomM library"""
         # Check if the local state file is already in RomM
-        api_ops = get_config().ROMM_CREDENTIALS.states
+        api_ops = (engine.user if engine else get_config().ROMM_CREDENTIALS).states
         for lst in self.local_state_files.values():
             if lst.path in self.snapshot_paths:
                 continue

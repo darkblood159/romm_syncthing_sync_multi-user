@@ -4,7 +4,7 @@ Credentials come with each request and are never stored; blank fields fall back 
 import os
 import uuid
 from dataclasses import asdict
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 
 import requests
@@ -108,7 +108,7 @@ def setup_router(ctx: WebContext) -> APIRouter:
     def planned(body: PlanRequest):
         setup, snap = connect(body)
         units, unmatched = SyncthingSetup.plan(snap, local_roots, body.roots, [a.model_dump() for a in body.assignments], known_platforms(),
-                                               ctx.platform_map(), body.layout)
+                                               ctx.platform_map(), body.layout, owner=cfg.USER_NAME)
         conflicts = SyncthingSetup.conflicts(snap, units, {a.device: a.profile for a in body.assignments})
         clash = {(c["device"], c["folder_id"]) for c in conflicts}
         ids = {f["label"]: f["id"] for f in snap["folders"]}
@@ -186,6 +186,8 @@ def setup_router(ctx: WebContext) -> APIRouter:
         anchors = place_anchors(local_roots, anchor_id) if ctx.engine.writable else {}
         located = setup.locate_roots(anchors, [*entered.values(), *(os.getenv(f"{k.upper()}_SYNC_FOLDER", "") for k in anchors),
                                                *info["root_guess"].values()]) if anchors else {}
+        if cfg.USER_NAME:  # a guess voted from folder names could be another user's tree: keep only one that names this user
+            info["root_guess"] = {k: v if cfg.USER_NAME in PurePosixPath(v).parts else "" for k, v in info["root_guess"].items()}
         roots, status = {}, {}
         for kind, root in local_roots.items():
             if root:

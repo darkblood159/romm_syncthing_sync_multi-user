@@ -3,6 +3,7 @@
 Syncthing reports folder paths as its own container sees them, and folders overlap (a parent folder plus per-platform
 folders), so the root of each of our sync dirs is probed against the real file, trying the most voted candidates first."""
 from collections import Counter
+from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 import requests
@@ -15,6 +16,15 @@ def vote_root(folder_paths: list[PurePosixPath], platform_names: set[str]) -> li
     return sorted(dict.fromkeys(path.parent for path in folder_paths), key=lambda parent: -votes[parent])
 
 
+def same_file(entry: dict, stat) -> bool:
+    """Whether Syncthing's database entry describes the file on disk (size, and mtime to within 2 s)."""
+    try:
+        modified = datetime.fromisoformat(entry["modified"]).timestamp()
+    except (KeyError, ValueError):
+        return False
+    return entry.get("size") == stat.st_size and abs(modified - stat.st_mtime) < 2
+
+
 def covering_folders(folders: list[dict], file_path: PurePosixPath) -> list[dict]:
     """Syncthing folders whose path contains the file."""
     return [folder for folder in folders if file_path.is_relative_to(folder["path"])]
@@ -23,8 +33,10 @@ def covering_folders(folders: list[dict], file_path: PurePosixPath) -> list[dict
 class SyncthingResolver:
     """Looks up which device last modified files under our sync dirs."""
 
-    def __init__(self, url: str, api_key: str, sync_dirs: list[Path]):
-        """Load folders and devices from Syncthing and rank candidate roots for each sync dir."""
+    def __init__(self, url: str, api_key: str, sync_dirs: list[Path], owner: str = ""):
+        """Load folders and devices from Syncthing and rank candidate roots for each sync dir.
+        `owner` (multi-user) prefers roots with the user's name in their path, and only trusts a root whose file matches ours."""
+        self.owner = owner
         self._url = url
         self._headers = {"X-API-Key": api_key}
         # One kept-alive connection: a fresh one per call re-resolves DNS, and a full sync's burst of lookups gets rate-limited.
@@ -36,6 +48,8 @@ class SyncthingResolver:
         self.my_id = self._get("/rest/system/status")["myID"][:7]
         folder_paths = [folder["path"] for folder in self.folders]
         self._candidates = {sync_dir: vote_root(folder_paths, {d.name for d in sync_dir.iterdir() if d.is_dir()}) for sync_dir in sync_dirs}
+        if owner:  # a stable sort: the vote still ranks within each group
+            self._candidates = {sync_dir: sorted(roots, key=lambda root: owner not in root.parts) for sync_dir, roots in self._candidates.items()}
         self.roots: dict[Path, PurePosixPath] = {}
         self._cache: dict[tuple[Path, int], tuple[str, str] | None] = {}
         logger.info(f"Syncthing root candidates: {[(str(k), [str(c) for c in v[:3]]) for k, v in self._candidates.items()]}")
@@ -69,7 +83,7 @@ class SyncthingResolver:
             return None
         relative = PurePosixPath(file_path.relative_to(sync_dir))
         for root in [self.roots[sync_dir]] if sync_dir in self.roots else self._candidates[sync_dir]:
-            answers = self._db_answers(root / relative)
+            answers = self._db_answers(root / relative, file_path.stat() if self.owner else None)
             if answers:
                 self.roots[sync_dir] = root
                 foreign = [(folder, modified_by) for folder, modified_by in answers if modified_by != self.my_id]
@@ -78,12 +92,12 @@ class SyncthingResolver:
                 return (self.device_ids[deepest[1]], self.device_names[deepest[1]]) if deepest and deepest[1] in self.device_ids else None
         return None
 
-    def _db_answers(self, st_path: PurePosixPath) -> list[tuple[dict, str]]:
+    def _db_answers(self, st_path: PurePosixPath, stat=None) -> list[tuple[dict, str]]:
         """(folder, modifiedBy) for each covering folder whose database knows the file."""
         answers = []
         for folder in covering_folders(self.folders, st_path):
             response = self._session.get(f"{self._url}/rest/db/file", headers=self._headers, timeout=10,
                                          params={"folder": folder["id"], "file": str(st_path.relative_to(folder["path"]))})
-            if response.ok:
+            if response.ok and (stat is None or same_file(response.json()["global"], stat)):
                 answers.append((folder, response.json()["global"]["modifiedBy"]))
         return answers

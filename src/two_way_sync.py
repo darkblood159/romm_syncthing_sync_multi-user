@@ -64,10 +64,13 @@ class TwoWaySync:
         self.romm_hashes: dict[tuple[str, int, str], str] = {}  # (kind, romm file id, romm_stamp) -> md5, for this process
         self.touched_rom_ids: set[int] = set()
         self.run_id: int | None = None
+        self.blocked: str | None = None  # set from outside to stop all changes (multi-user: the RomM account isn't confirmed)
 
     @property
     def degraded(self) -> str | None:
         """Why the app must change nothing right now (sync, pulls, edits), or None. Add each condition that makes the state untrustworthy here."""
+        if self.blocked:
+            return self.blocked
         if self.store.tracked_files() and not any(subdirs(folder) for folder in self.cfg.sync_dirs):
             return ("The sync folders are empty, but the sync history remembers files. They may be unmounted or deleted, "
                     "so nothing is synced until the folders return or the sync DB is re-baselined.")

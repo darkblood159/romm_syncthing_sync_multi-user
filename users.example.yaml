@@ -1,0 +1,19 @@
+# Multi-user mode: one entry per RomM user. Copy to users.yaml and see docs/MULTI_USER.md.
+# The name (lowercase) is used for the user's folders, history and the web UI's switcher.
+# A value written as ${NAME} is read from .env, so tokens don't have to live in this file.
+users:
+  alice:
+    romm_api_token: ${ALICE_ROMM_TOKEN}
+    # Folders default to <USERS_SYNC_FOLDER>/alice/saves and .../alice/states.
+
+    # Moving from a single-user install? Uncomment these three (and the mounts in docker-compose.multi-user.yml)
+    # for the person whose account you were already syncing: same folders, same history, nothing moves.
+    # save_dir: /syncdata/saves
+    # state_dir: /syncdata/states
+    # data_dir: /data
+
+  bob:
+    romm_api_token: ${BOB_ROMM_TOKEN}
+    # Optional login that sees only bob's library. Needs the WEBUI_* admin login set in .env.
+    # webui_username: bob
+    # webui_password: ${BOB_WEBUI_PASSWORD}

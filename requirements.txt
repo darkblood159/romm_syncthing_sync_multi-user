@@ -9,6 +9,7 @@ zstandard>=0.25.0
 
 # testing
 httpx2
+python-multipart  # the fake RomM in test/test_multi_user.py
 flake8
 pytest
 black>=26.10.1

@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+No migration needed. Off unless `USERS_FILE` is set.
+
+### Added
+- **Multi-user mode**: one container syncs several RomM users, each with their own login, sync folders, history database and backups. See [docs/MULTI_USER.md](docs/MULTI_USER.md).
+  - The web UI has a user switcher, and a user can have a login that sees only their own library.
+  - The Share Wizard names Syncthing folders per user, and device names are only taken from a folder whose file matches the user's.
+
 ## [3.1.0] - 2026-12-19
 No migration needed. Off unless `STANDALONE_EMU_SYNC_FOLDER` is set.
 

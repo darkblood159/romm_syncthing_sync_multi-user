@@ -65,7 +65,8 @@ def create_app(engine, conflicts: ConflictResolution) -> FastAPI:
             return JSONResponse({"detail": "Cross-site request refused."}, 403)
         sent = request.headers.get("authorization", "")
         api_key = request.headers.get("x-api-key") or sent.removeprefix("Bearer ")
-        if ctx.cfg.webui_open or same(sent, login) or (ctx.cfg.WEBUI_API_KEY and same(api_key, ctx.cfg.WEBUI_API_KEY)):
+        # "romm_sync.authenticated" is set by the multi-user router (users_router.py); a client can't put keys in the ASGI scope
+        if request.scope.get("romm_sync.authenticated") or ctx.cfg.webui_open or same(sent, login) or (ctx.cfg.WEBUI_API_KEY and same(api_key, ctx.cfg.WEBUI_API_KEY)):
             return await call_next(request)
         return JSONResponse({"detail": "Login required."}, 401, headers={"WWW-Authenticate": 'Basic realm="romm_sync"'})
 
@@ -92,7 +93,11 @@ def create_app(engine, conflicts: ConflictResolution) -> FastAPI:
     return app
 
 
-def serve_in_thread(engine, conflicts: ConflictResolution) -> None:
-    server = uvicorn.Server(uvicorn.Config(create_app(engine, conflicts), host="0.0.0.0", port=engine.cfg.WEBUI_PORT, log_level="warning"))
+def serve_app(app, port: int) -> None:
+    server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=port, log_level="warning"))
     threading.Thread(target=server.run, daemon=True, name="webui").start()
-    logger.info(f"Web UI on port {engine.cfg.WEBUI_PORT}")
+    logger.info(f"Web UI on port {port}")
+
+
+def serve_in_thread(engine, conflicts: ConflictResolution) -> None:
+    serve_app(create_app(engine, conflicts), engine.cfg.WEBUI_PORT)

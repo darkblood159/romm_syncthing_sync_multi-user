@@ -2,6 +2,7 @@
 from watchdog.observers import Observer
 from pathlib import Path
 from typing import Callable
+import os
 import signal
 import sys
 from dotenv import load_dotenv
@@ -25,7 +26,7 @@ def build_engine(app_cfg) -> TwoWaySync:
     resolver = None
     if app_cfg.SYNCTHING_URL:
         try:
-            resolver = SyncthingResolver(app_cfg.SYNCTHING_URL, app_cfg.SYNCTHING_API_KEY, app_cfg.sync_dirs)
+            resolver = SyncthingResolver(app_cfg.SYNCTHING_URL, app_cfg.SYNCTHING_API_KEY, app_cfg.sync_dirs, owner=app_cfg.USER_NAME)
         except requests.RequestException as error:
             logger.warning(f"Syncthing unreachable ({error}). Files will show 'Syncthing' instead of device names.")
     if app_cfg.PUSH_ONLY:
@@ -34,8 +35,8 @@ def build_engine(app_cfg) -> TwoWaySync:
 
 
 def initialize_romm_sync(engine: TwoWaySync | None = None):
-    # Get the app's configuration from docker env variables. See .env.example
-    app_cfg = get_config()
+    # The engine's config is the whole app's in single-user mode, and one user's in multi-user mode
+    app_cfg = engine.cfg if engine else get_config()
 
     # First sync. Compares all save states
     logger.info("Building local and romm libraries. This may take a while for large libraries...")
@@ -88,10 +89,8 @@ def run_periodic_sync(srv, lcl, engine):
     sync_manager.run()
 
 
-def run_watch_sync(srv, lcl, engine):
-    """Run ROMM sync in watch mode, syncing on file system changes.
-    For this mode, all the sync functions are called and written in the sync_orchestrator module."""
-
+def build_watcher(srv, lcl, engine):
+    """The watch-mode pieces for one engine: (sync manager, file observer with its folders scheduled, pull manager)."""
     # Create sync manager to control the watchdog sync
     sync_manager = WatchdogSyncManager(srv=srv, lcl=lcl, engine=engine)
 
@@ -100,16 +99,24 @@ def run_watch_sync(srv, lcl, engine):
     observer = Observer()
 
     pull_manager = PullManager(sync_manager.orchestrator) if engine.writable else None  # push-only never writes, so there is nothing to pull into
-    AppExit.watchdog(sync_manager=sync_manager, observer_stop_callback=observer.stop, pull_manager=pull_manager)  # register the exit signal handler
 
     # Determine which directories to watch
-    app_cfg = get_config()
+    app_cfg = engine.cfg
     watch_dirs = [*app_cfg.sync_dirs, *filter(None, [app_cfg.EXTERNAL_EMU_DIR])]  # not the staging dir: our own zips must not trigger syncs
 
     # Schedule observer for each directory
     for watch_dir in watch_dirs:
         observer.schedule(event_handler, str(watch_dir), recursive=True)
         logger.info(f"Watching directory: {watch_dir}")
+
+    return sync_manager, observer, pull_manager
+
+
+def run_watch_sync(srv, lcl, engine):
+    """Run ROMM sync in watch mode, syncing on file system changes.
+    For this mode, all the sync functions are called and written in the sync_orchestrator module."""
+    sync_manager, observer, pull_manager = build_watcher(srv, lcl, engine)
+    AppExit.watchdog(sync_manager=sync_manager, observer_stop_callback=observer.stop, pull_manager=pull_manager)  # register the exit signal handler
 
     # Start observer
     observer.start()
@@ -128,6 +135,10 @@ def run_watch_sync(srv, lcl, engine):
 
 def main():
     """Main orchestration function."""
+    if os.getenv("USERS_FILE"):  # multi-user: one engine per users.yaml entry
+        from src.multi_user import run_multi_user
+        run_multi_user(Path(os.environ["USERS_FILE"]), build_engine, initialize_romm_sync, build_watcher)
+        return
     engine = build_engine(get_config())
     conflicts = ConflictResolution(engine)
     serve_in_thread(engine, conflicts)

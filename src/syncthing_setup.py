@@ -337,14 +337,16 @@ def storage_path(path: str) -> str:
     return re.sub(r"^/mnt/(mmc|sdcard)/MUOS/", "/run/muos/storage/", path.rstrip("/"))
 
 
-def folder_id(kind: str, parts: tuple[str, ...]) -> str:
+def folder_id(kind: str, parts: tuple[str, ...], owner: str = "") -> str:
+    """`owner` is the user's name in multi-user mode, so two users' shares of the same platform stay apart."""
     slug = re.sub(r"[^a-z0-9]+", "-", "-".join(parts).lower()).strip("-")
-    return f"rs-{kind}-{slug or 'all'}"[:64]
+    return "-".join(filter(None, ("rs", owner, kind, slug or "all")))[:64]
 
 
-def folder_label(kind: str, parts: tuple[str, ...]) -> str:
+def folder_label(kind: str, parts: tuple[str, ...], owner: str = "") -> str:
     name = "_".join(re.sub(r"[^A-Za-z0-9]+", "", p).upper() for p in parts)
-    return f"{name}_{kind.upper()}S" if name else f"{kind.upper()}S_ALL"
+    label = f"{name}_{kind.upper()}S" if name else f"{kind.upper()}S_ALL"
+    return f"{label}_{owner.upper()}" if owner else label
 
 
 @dataclass
@@ -452,7 +454,7 @@ class SyncthingSetup:
     @staticmethod
     def plan(snap: dict, local_roots: dict[str, Path | None], st_roots: dict[str, str],
              assignments: list[dict], known: set[str] | None = None, platform_map: dict | None = None,
-             layout: dict[str, str] | None = None) -> tuple[list[Unit], list[dict]]:
+             layout: dict[str, str] | None = None, owner: str = "") -> tuple[list[Unit], list[dict]]:
         """What would change on the central Syncthing, deduped across devices: one share per path, with every device that wants it.
 
         assignments: [{"device": id, "profile": key, "platforms": [..] or None for all, "cores": {platform: [cores]},
@@ -522,7 +524,7 @@ class SyncthingSetup:
             else:
                 # an extra share of the same folder is named for the core it feeds (GBA_MGBA_SAVES), not numbered
                 parts = (*unit.parts, unit.core) if unit.slot else unit.parts
-                unit.folder_id, unit.label, unit.add_devices = folder_id(unit.kind, parts), folder_label(unit.kind, parts), list(unit.devices)
+                unit.folder_id, unit.label, unit.add_devices = folder_id(unit.kind, parts, owner), folder_label(unit.kind, parts, owner), list(unit.devices)
                 while unit.folder_id in existing_ids:  # taken by a share of another path; creating over it would move that share
                     unit.folder_id += "-2"
             if not unit.slot and len(unit.parts) > 1 and normalize_core(unit.parts[1]) != unit.core:

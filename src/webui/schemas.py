@@ -215,3 +215,9 @@ ERROR_MEANINGS = {400: "Missing Syncthing credentials or devices", 502: "Syncthi
 def errors(*codes: int) -> dict:
     """OpenAPI `responses` for a route's error codes; FastAPI documents 422 (invalid input) on its own."""
     return {code: {"model": ErrorDetail, "description": ERROR_MEANINGS[code]} for code in codes}
+
+
+class Session(BaseModel):
+    user: str | None = Field(None, description="The user this request is about; null in single-user mode")
+    users: list[str] = Field([], description="Users this login may switch between")
+    admin: bool = Field(True, description="May use the Syncthing wizard and read the log")

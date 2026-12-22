@@ -19,7 +19,7 @@ from .conflict_resolution import ConflictResolution
 from .two_way_sync import TwoWaySync
 from .snapshots import SnapshotBlocked
 from .library_classes import LocalLibrary, RetroGameServer, LibraryScanner
-from .config import get_config, METADATA_FILE_FILTERS
+from .config import get_config, user_log, METADATA_FILE_FILTERS
 from .external_emu.switch_peanuts import TITLE_ID, is_switch_folder, load_titles, stage, stage_game
 from watchdog.events import FileSystemEventHandler
 
@@ -64,7 +64,7 @@ SYNC_PROGRESS = SyncProgress()
 def synchronized(method):
     @wraps(method)
     def locked(*args, **kwargs):
-        with SYNC_LOCK:
+        with SYNC_LOCK, user_log(args[0].app_cfg.USER_NAME):  # one lock for all users: syncs take turns
             return method(*args, **kwargs)
     return locked
 
@@ -101,7 +101,7 @@ class SyncOrchestrator:
         self.lcl = local_library
         self.srv = romm_server
         self.engine = engine
-        self.app_cfg = get_config()
+        self.app_cfg = engine.cfg if engine else get_config()
 
     @staticmethod
     def build_libraries(app_cfg, progress: SyncProgress | None = None, unmatched_level: str = "DEBUG"):
@@ -149,8 +149,9 @@ class SyncOrchestrator:
             if game.is_matched:
                 logger.debug(f"Fetching ROMM data for {game.name}")
                 try:
-                    game.fetch_romm_saves()
-                    game.fetch_romm_states()
+                    user = self.engine.user if self.engine else None
+                    game.fetch_romm_saves(user)
+                    game.fetch_romm_states(user)
                     if self.engine:
                         self.engine.snapshots.use_as_romm_side(game)
                 except SnapshotBlocked:  # logged by the snapshot plan; the push skips the game
@@ -516,12 +517,13 @@ class WatchdogSyncManager:
             # Use orchestrator to handle watchdog sync
             result = self.orchestrator.watchdog_sync(event_paths, event_types)
 
-            if result.success:
-                logger.info(f"Watchdog sync succeeded! {len(result.games_synced)} games synced in {round(tpc() - t0, 2)} s.")
-            else:
-                logger.error(f"Watchdog sync had errors: {result.error_message}")
-                if result.games_failed:
-                    logger.warning(f"{len(result.games_failed)} games failed to sync")
+            with user_log(self.orchestrator.app_cfg.USER_NAME):
+                if result.success:
+                    logger.info(f"Watchdog sync succeeded! {len(result.games_synced)} games synced in {round(tpc() - t0, 2)} s.")
+                else:
+                    logger.error(f"Watchdog sync had errors: {result.error_message}")
+                    if result.games_failed:
+                        logger.warning(f"{len(result.games_failed)} games failed to sync")
 
         except Exception as e:
             logger.exception(f"Failed to execute sync: {e}")
@@ -591,8 +593,9 @@ class PullManager:
         logger.info(f"Checking RomM for changes every {self.interval} s.")
 
     def run(self):
-        while not self.stop_event.wait(timeout=self.interval):
-            self.check()
+        with user_log(self.orchestrator.app_cfg.USER_NAME):
+            while not self.stop_event.wait(timeout=self.interval):
+                self.check()
 
     def check(self) -> bool:
         """One tick: pull only if RomM changed, there is no baseline yet, or the safety-net interval passed. True if it pulled."""

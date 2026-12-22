@@ -1,0 +1,21 @@
+# Multi-user mode (docs/MULTI_USER.md): docker compose -f docker-compose.multi-user.yml up -d --build
+services:
+  romm-sync:
+    build: .  # the published image does not have multi-user support
+    image: romm-sync:multi-user
+    container_name: romm-sync
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - DATA_DIR=/data
+      - USERS_FILE=/config/users.yaml  # setting this turns multi-user mode on
+    ports:
+      - "${WEBUI_PORT:-8080}:${WEBUI_PORT:-8080}"
+    volumes:
+      - ${USERS_SYNC_FOLDER}:/syncdata/users  # holds <name>/saves and <name>/states
+      - ${USERS_FILE:-./users.yaml}:/config/users.yaml:ro
+      - ${PLATFORM_MAP_FILE}:/config/platform_mapping.yaml
+      - ${DATA_DIR:-./romm_sync_data}:/data  # every user's history database and backups
+      # Existing single-user folders, for the user that keeps them (see users.example.yaml):
+      # - ${SAVE_SYNC_FOLDER}:/syncdata/saves
+      # - ${STATE_SYNC_FOLDER}:/syncdata/states

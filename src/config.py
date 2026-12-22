@@ -3,6 +3,7 @@ import os
 import sys
 import logging
 from collections import deque
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Optional
 from loguru import logger
@@ -62,10 +63,12 @@ class Config:
                  romm_public_url: str = os.getenv("ROMM_PUBLIC_URL") or os.getenv("ROMM_URL", ""),
                  syncthing_url: str = os.getenv("SYNCTHING_URL", ""),
                  syncthing_api_key: str = os.getenv("SYNCTHING_API_KEY", ""),
-                 syncthing_folder_group: str = os.getenv("SYNCTHING_SYNC_FOLDER_GROUP", "RomM-Syncthing-Sync")):
+                 syncthing_folder_group: str = os.getenv("SYNCTHING_SYNC_FOLDER_GROUP", "RomM-Syncthing-Sync"),
+                 user_name: str = ""):
         """Initialize config from environment variables."""
 
         # ROMM API Configuration
+        self.USER_NAME: str = user_name  # the users.yaml entry this config belongs to; "" in single-user mode
         self.ROMM_CREDENTIALS: RommUser = romm_credentials
 
         # Sync Configuration
@@ -221,6 +224,17 @@ def get_config() -> Config:
     return _config
 
 
+def set_config(config: Config) -> None:
+    """Replace the global Config. Multi-user mode installs the shared settings here, without any RomM account."""
+    global _config
+    _config = config
+
+
+def user_log(user_name: str):
+    """Tag every log line written inside the block with the user it is about. No-op in single-user mode."""
+    return logger.contextualize(user=user_name) if user_name else nullcontext()
+
+
 class LoggingConfig:
     """Centralized logging configuration using loguru."""
 
@@ -324,10 +338,13 @@ class LoggingConfig:
                 else:
                     level_formatted = "{level: <8}"
 
+            user_tag = "[{extra[user]}] " if "user" in record["extra"] else ""
+
             # Build format string. The timestamps are colored by module.
             return (
                 f"{timestamp_colored} | "
                 f"{level_formatted} | "
+                f"{user_tag}"
                 "{message}\n{exception}"
             )
 

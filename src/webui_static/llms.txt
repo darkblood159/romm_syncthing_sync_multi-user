@@ -4,6 +4,10 @@
 
 Games are identified by `rom_id`, RomM's ID for the ROM. A game can have several tracked files (saves and states).
 
+## Multiple users
+
+In multi-user mode every route answers for one user: name them with the `X-Romm-Sync-User` header or `?user=`. GET /api/session lists the users your login can see. POST requests are refused without one (the admin login) or for anyone but yourself (a user login).
+
 ## Two kinds of problem
 
 They are counted separately; a game can be `synced` and still have Syncthing conflicts.

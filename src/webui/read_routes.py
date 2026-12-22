@@ -13,7 +13,7 @@ from ..config import LoggingConfig
 from ..request_errors import describe_request_error
 from ..sync_orchestrator import SYNC_PROGRESS
 from ..syncthing_setup import subdirs
-from .schemas import FILE_STATUSES, FileStatus, Game, GameSummary, HistoryEvent, LastSync, Progress, RommStatus, StatusSummary, SyncthingConflict, UpdateStatus, errors
+from .schemas import FILE_STATUSES, FileStatus, Game, GameSummary, HistoryEvent, LastSync, Progress, RommStatus, Session, StatusSummary, SyncthingConflict, UpdateStatus, errors
 from .views import IMAGE, SYNC_VERSION, WebContext, latest_image_version, listed, screenshot_of, version_key
 
 RECENT_GAMES = 24  # the UI shows as many as fit, up to this
@@ -62,6 +62,11 @@ def read_router(ctx: WebContext) -> APIRouter:
         if request.headers.get("if-none-match") == etag:
             return Response(status_code=304, headers=headers)
         return Response(body, media_type="application/json", headers=headers)
+
+    @router.get("/session", tags=["status"])
+    def session(request: Request) -> Session:
+        """Whose library this request reads, and which users the login can switch to (multi-user mode)."""
+        return request.scope.get("romm_sync.session") or Session()
 
     @router.get("/status", tags=["status"])
     def status() -> StatusSummary:

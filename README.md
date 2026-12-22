@@ -130,6 +130,9 @@ docker compose up -d
 
 That should be it. Now it should just work™, and you should soon see all your saves and states in RomM!
 
+## Multiple users
+One container can sync several RomM users, each with their own folders, history and optional web login. See [docs/MULTI_USER.md](docs/MULTI_USER.md).
+
 ## Web UI
 Open `http://<host>:8080`. It shows the last sync, files that changed on both sides ("Needs you"), both libraries, and a per-game history.
 

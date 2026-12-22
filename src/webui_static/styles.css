@@ -1196,3 +1196,11 @@ body:has(#modal-root > *) { overflow: hidden; }
 .fill-file .fname > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fill-file .fname small { font: 11.5px var(--font-mono); color: var(--text-faint); }
 .fill-file.done .fname > span { color: var(--text); }
+
+/* multi-user: the switcher sits beside the theme toggle (top bar on a phone, header bar on desktop) */
+.user-switch { font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; max-width: 140px; }
+.user-switch option { background: var(--surface-solid); color: var(--text); }
+.user-switch[hidden] { display: none; }
+@media (max-width: 640px) { .bar-user { display: none; } }
+/* the share wizard changes the shared Syncthing, so only the admin login gets it */
+body.not-admin [data-open="syncthing-setup"], body.not-admin #coach { display: none !important; }

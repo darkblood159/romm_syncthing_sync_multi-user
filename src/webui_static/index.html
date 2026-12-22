@@ -22,6 +22,7 @@
         <path class="mark-ink" d="M14.4 19.2h9.6v3.4h-9.6ZM40 19.2h9.6v3.4h-9.6ZM11.2 22.4h41.6v3.4h-41.6ZM11.2 25.6h9.6v3.4h-9.6ZM24 25.6h16v3.4h-16ZM43.2 25.6h9.6v3.4h-9.6ZM11.2 28.8h6.4v3.4h-6.4ZM27.2 28.8h9.6v3.4h-9.6ZM40 28.8h3.2v3.4h-3.2ZM46.4 28.8h6.4v3.4h-6.4ZM11.2 32h9.6v3.4h-9.6ZM24 32h16v3.4h-16ZM43.2 32h9.6v3.4h-9.6ZM11.2 35.2h41.6v3.4h-41.6ZM11.2 38.4h12.8v3.4h-12.8ZM40 38.4h12.8v3.4h-12.8ZM11.2 41.6h9.6v3.4h-9.6ZM43.2 41.6h9.6v3.4h-9.6Z"/></svg>
       <div class="topbar-right">
         <span class="pill push-only" id="push-only-chip" hidden></span>
+        <select class="pill user-switch" aria-label="RomM user" hidden></select>
         <button class="theme-switch" id="theme-toggle" type="button" role="switch" aria-label="Dark mode" aria-checked="true"></button>
       </div>
     </header>
@@ -34,6 +35,7 @@
       <span class="bar-last" id="bar-last"></span>
       <span class="pill push-only" id="bar-push-only" hidden></span>
       <div class="bar-tools">
+      <select class="pill user-switch bar-user" aria-label="RomM user" hidden></select>
       <!-- Tabler Icons "layout-grid" (MIT) -->
       <button class="tools-toggle" id="tools-toggle" type="button" data-tip="Tools" aria-label="Tools" aria-expanded="false">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -70,6 +72,7 @@
   <button class="update-pop" id="update-pop" hidden></button>
   <div id="modal-root"></div>
   <div id="toast" class="toast"></div>
+  <script src="users.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
