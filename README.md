@@ -1,4 +1,4 @@
-# RomM-Syncthing-Sync
+# RomM-Syncthing-Sync - Multi User testing - NOT TESTED YET!!! Be Warned.
 
 [![Release](https://img.shields.io/github/v/release/amn-96/romm_syncthing_sync)](https://github.com/amn-96/romm_syncthing_sync/releases)
 [![License: MIT](https://img.shields.io/github/license/amn-96/romm_syncthing_sync)](https://github.com/amn-96/romm_syncthing_sync/blob/public/LICENSE)
