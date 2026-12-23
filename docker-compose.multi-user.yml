@@ -16,6 +16,8 @@ services:
       - ${USERS_FILE:-./users.yaml}:/config/users.yaml:ro
       - ${PLATFORM_MAP_FILE}:/config/platform_mapping.yaml
       - ${DATA_DIR:-./romm_sync_data}:/data  # every user's history database and backups
-      # Existing single-user folders, for the user that keeps them (see users.example.yaml):
+      # Existing single-user folders, for the user that keeps them (see the README, "Multiple users"):
       # - ${SAVE_SYNC_FOLDER}:/syncdata/saves
       # - ${STATE_SYNC_FOLDER}:/syncdata/states
+      # - ${ALL_SYNC_FOLDER}:/syncdata/legacy  # instead of the two above; set all_dir: /syncdata/legacy
+      # - ${STANDALONE_EMU_SYNC_FOLDER}:/external_emu  # and set external_emu_dir: /external_emu

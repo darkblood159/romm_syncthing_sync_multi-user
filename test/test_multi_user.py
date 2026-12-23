@@ -1,5 +1,6 @@
 """Multi-user mode against a fake RomM with separate accounts: the real app runs as a subprocess, nothing must cross users."""
 import hashlib
+import json
 import os
 import signal
 import socket
@@ -15,6 +16,7 @@ import requests
 import uvicorn
 import yaml
 from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 
 from src.config import Config
 from src.romm_api_func import RommUser
@@ -51,6 +53,8 @@ class FakeRomm:
     def __init__(self):
         self.files: dict[tuple[str, int], dict] = {}  # (kind, id) -> row + owner + content
         self.next_id = 0
+        self.snapshots: list[dict] = []  # pushed snapshots, with the account that pushed each
+        self.snapshot_support = False
         app = FastAPI()
 
         def account(request: Request) -> dict:
@@ -74,7 +78,21 @@ class FakeRomm:
 
         @app.get("/api/heartbeat")
         def heartbeat():
-            return {"SYSTEM": {"VERSION": "5.0.0"}}
+            return {"SYSTEM": {"VERSION": "5.0.0"}} | ({"SAVE_SYNC": {}} if self.snapshot_support else {})
+
+        @app.post("/api/snapshots")
+        async def snapshot(request: Request):
+            owner = account(request)["id"]
+            form = await request.form()
+            manifest = json.loads(form["manifest"])
+            if "save" not in form:  # like RomM: ask for the bytes it lacks
+                return JSONResponse({"missing": ["save"]}, 400)
+            content = await form["save"].read()
+            stored = {"id": len(self.snapshots) + 1, "owner": owner, "channel_id": manifest["channel_id"], "content": content,
+                      "created_at": datetime.now(timezone.utc).isoformat(), "digest": "x", "states": {},
+                      "save": {"id": 100 + len(self.snapshots), "content_hash": hashlib.md5(content).hexdigest(), "file_size_bytes": len(content)}}
+            self.snapshots.append(stored)
+            return JSONResponse({k: v for k, v in stored.items() if k not in ("owner", "content")}, 201)
 
         @app.get("/api/platforms")
         def platforms():
@@ -83,7 +101,8 @@ class FakeRomm:
         @app.get("/api/roms/")
         def roms():
             return {"total": 1, "items": [{"id": 10, "name": "Game", "platform_slug": "gba", "platform_id": 1, "fs_name": "Game.gba",
-                                           "fs_size_bytes": 1024, "sha1_hash": "x", "platform_display_name": "Game Boy Advance", "files": []}]}
+                                           "fs_size_bytes": 1024, "sha1_hash": "x", "platform_display_name": "Game Boy Advance",
+                                           "files": [{"id": 7, "file_name": "Game.gba", "category": None, "sha1_hash": "x", "missing_from_fs": False}]}]}
 
         @app.post("/api/devices")
         def device():
@@ -244,6 +263,21 @@ def test_two_tokens_of_one_account_sync_only_once(tmp_path, romm):
         assert len(romm.files) == 1
         blocked = [u for u in ("alice", "bob") if app.get(f"/api/status?user={u}").json()["degraded"]]
         assert len(blocked) == 1
+    finally:
+        app.process.kill()
+
+
+def test_snapshots_stay_in_each_users_own_channel(tmp_path, romm):
+    romm.snapshot_support = True
+    save_file(tmp_path, "alice", b"alice v1"), save_file(tmp_path, "bob", b"bob v1")
+    app = App(tmp_path, romm, USERS, ROMM_SNAPSHOTS="true", **LOGIN)
+    try:
+        wait_for(lambda: len(romm.snapshots) == 2)
+        save_file(tmp_path, "bob", b"bob v2")
+        wait_for(lambda: len(romm.snapshots) == 3)
+        assert {(s["owner"], s["content"]) for s in romm.snapshots} == {(1, b"alice v1"), (2, b"bob v1"), (2, b"bob v2")}
+        channels = {owner: {s["channel_id"] for s in romm.snapshots if s["owner"] == owner} for owner in (1, 2)}
+        assert len(channels[1]) == len(channels[2]) == 1 and channels[1] != channels[2]
     finally:
         app.process.kill()
 

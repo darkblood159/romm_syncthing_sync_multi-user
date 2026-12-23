@@ -1,4 +1,4 @@
-# RomM-Syncthing-Sync - Multi User testing - NOT TESTED YET!!! Be Warned.
+# RomM-Syncthing-Sync
 
 [![Release](https://img.shields.io/github/v/release/amn-96/romm_syncthing_sync)](https://github.com/amn-96/romm_syncthing_sync/releases)
 [![License: MIT](https://img.shields.io/github/license/amn-96/romm_syncthing_sync)](https://github.com/amn-96/romm_syncthing_sync/blob/public/LICENSE)
@@ -131,7 +131,66 @@ docker compose up -d
 That should be it. Now it should just work™, and you should soon see all your saves and states in RomM!
 
 ## Multiple users
-One container can sync several RomM users, each with their own folders, history and optional web login. See [docs/MULTI_USER.md](docs/MULTI_USER.md).
+One container can sync several RomM users, each with their own login, sync folders, history and backups. These steps replace the Quickstart above. All settings and limits are in [docs/MULTI_USER.md](docs/MULTI_USER.md).
+
+### New setup
+1. Get this whole source folder onto your server. The published Docker image doesn't include multi-user support, so it is built from source.
+2. Have each person sign in to **their own** RomM account and create an API token with the [same permissions](docs/api_token_permissions.png).
+3. In the source folder, create your two config files:
+   ```bash
+   cp .env.example .env
+   cp users.example.yaml users.yaml
+   ```
+4. In `users.yaml`, add one entry per person:
+   ```yaml
+   users:
+     alice:
+       romm_api_token: ${ALICE_ROMM_TOKEN}
+     bob:
+       romm_api_token: ${BOB_ROMM_TOKEN}
+   ```
+5. In `.env`, set these:
+   ```
+   ROMM_URL=http://RomM-app:8000
+   USERS_SYNC_FOLDER=/path/to/sync/users
+   USERS_FILE=./users.yaml
+   ALICE_ROMM_TOKEN=alices-token
+   BOB_ROMM_TOKEN=bobs-token
+
+   # Web UI admin login: set all three. Make the key with: openssl rand -hex 32
+   WEBUI_USERNAME=admin
+   WEBUI_PASSWORD=a-strong-password
+   WEBUI_API_KEY=your-key
+   ```
+   Also set `SYNCTHING_URL` and `SYNCTHING_API_KEY`, or delete those two lines. For a first test, comment out `ROMM_SNAPSHOTS`: turning snapshots on can't be undone.
+6. Create the folder, and give your central Syncthing access to it:
+   ```bash
+   mkdir -p /path/to/sync/users
+   ```
+7. Build and start, then check the log for one "Syncing as RomM user" line per person:
+   ```bash
+   docker compose -f docker-compose.multi-user.yml up -d --build
+   docker compose -f docker-compose.multi-user.yml logs -f
+   ```
+8. Open `http://<host>:8080` and sign in as the admin. Pick a user from the menu beside the theme toggle, then run the Share Wizard for that user's devices. Repeat for each user.
+
+### Moving from a single-user install
+Your own saves can stay where they are, with their history. Do this before step 7 above.
+
+1. Stop the old container (`docker compose down` in its folder) and back up its data folder and your saves.
+2. In the new `.env`, copy your old settings. Use **full paths** for your folders, including `DATA_DIR` (the old data folder). Point `PLATFORM_MAP_FILE` at your old mapping file if you edited it. Keep `ROMM_SNAPSHOTS` as you had it.
+3. In `docker-compose.multi-user.yml`, uncomment the mounts for the folders you used.
+4. In `users.yaml`, point the entry for your account at them. Use a token for the **same RomM account** as before:
+   ```yaml
+   users:
+     you:
+       romm_api_token: ${YOUR_ROMM_TOKEN}
+       save_dir: /syncdata/saves      # with one shared folder, use only: all_dir: /syncdata/legacy
+       state_dir: /syncdata/states
+       data_dir: /data
+   ```
+
+To add someone later, create their token, add them to `users.yaml` and `.env`, and run the `up -d --build` command again.
 
 ## Web UI
 Open `http://<host>:8080`. It shows the last sync, files that changed on both sides ("Needs you"), both libraries, and a per-game history.
